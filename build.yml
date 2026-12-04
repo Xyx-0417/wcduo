@@ -1,0 +1,70 @@
+name: Build DEB
+
+# 手动点一次就能出包：仓库页面 → Actions → Build DEB → Run workflow
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+
+jobs:
+  rootless-rootful:
+    runs-on: macos-14
+    strategy:
+      fail-fast: false
+      matrix:
+        scheme: [rootless, rootful]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 装依赖
+        run: |
+          brew install ldid xz dpkg fakeroot || true
+
+      - name: 装 Theos
+        run: |
+          set -e
+          test -d "$HOME/theos" || git clone --recursive --depth 1 https://github.com/theos/theos.git "$HOME/theos"
+          curl -sL https://github.com/theos/sdks/archive/refs/heads/master.tar.gz -o /tmp/sdks.tgz
+          tar -xzf /tmp/sdks.tgz -C /tmp
+          mkdir -p "$HOME/theos/sdks"
+          cp -r /tmp/sdks-master/*.sdk "$HOME/theos/sdks/"
+
+      - name: 编译 ${{ matrix.scheme }}
+        run: |
+          export THEOS="$HOME/theos"
+          WCD_OBFUSCATE=0 ./scripts/build-local.sh ${{ matrix.scheme }}
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: WCDuoStyle-${{ matrix.scheme }}
+          path: dist/**
+          if-no-files-found: error
+
+  roothide:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 装依赖
+        run: |
+          brew install ldid xz dpkg fakeroot || true
+
+      - name: 装 RootHide 版 Theos
+        run: |
+          set -e
+          test -d "$HOME/theos-roothide" || git clone --recursive --depth 1 https://github.com/roothide/theos.git "$HOME/theos-roothide"
+          curl -sL https://github.com/theos/sdks/archive/refs/heads/master.tar.gz -o /tmp/sdks.tgz
+          tar -xzf /tmp/sdks.tgz -C /tmp
+          mkdir -p "$HOME/theos-roothide/sdks"
+          cp -r /tmp/sdks-master/*.sdk "$HOME/theos-roothide/sdks/"
+
+      - name: 编译 roothide
+        run: |
+          export WCD_THEOS_ROOTHIDE="$HOME/theos-roothide"
+          WCD_OBFUSCATE=0 ./scripts/build-local.sh roothide
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: WCDuoStyle-roothide
+          path: dist/**
+          if-no-files-found: error
